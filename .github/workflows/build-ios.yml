@@ -49,6 +49,7 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/IchibanPlayer.app Payload/
+          plutil -p Payload/IchibanPlayer.app/Info.plist
           zip -qry IchibanPlayer.ipa Payload
           ls -la IchibanPlayer.ipa
 
