@@ -1,0 +1,68 @@
+name: Build iOS app (unsigned .ipa)
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/build-ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project IchibanPlayer.xcodeproj \
+            -scheme IchibanPlayer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*IchibanPlayer|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/IchibanPlayer.app
+
+      - name: Show errors
+        if: failure()
+        working-directory: ios
+        run: grep -n -B2 -A6 "error:" build.log | head -200 || true
+
+      - name: Package .ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/IchibanPlayer.app Payload/
+          zip -qry IchibanPlayer.ipa Payload
+          ls -la IchibanPlayer.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IchibanPlayer-ipa
+          path: ios/IchibanPlayer.ipa
+
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest ios/IchibanPlayer.ipa \
+            --title "1番プレイヤー (最新ビルド)" \
+            --notes "コミット ${GITHUB_SHA::7} からの自動ビルド。Sideloadlyで署名してiPhoneに入れてください。" \
+            --target "${GITHUB_SHA}"
