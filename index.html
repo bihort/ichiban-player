@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1a1f">
+<title>1番だけプレイヤー</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1a1f;--card:#16252c;--line:#24363e;--ink:#e8f1f2;--sub:#8fa6ad;--ac:#39c5bb;--warn:#f0a35e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:12px 14px 40px}
+h1{font-size:20px;margin:4px 0 12px;letter-spacing:.02em}
+h1 small{color:var(--sub);font-weight:400;font-size:13px;margin-left:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>1番だけプレイヤー<small id="listName"></small></h1>
+
+<style>
+.stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tap{position:absolute;inset:auto 8px 8px auto;background:rgba(0,0,0,.75);border:1px solid var(--ac);color:var(--ink);font-size:13px;border-radius:8px;padding:6px 10px;display:none;pointer-events:none}
+.now{margin:12px 0 6px;font-weight:700;font-size:17px;line-height:1.35}
+.meta{color:var(--sub);font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.bar{position:relative;height:8px;background:var(--line);border-radius:4px;margin:8px 0 4px;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;display:block}
+#chorus{background:rgba(57,197,187,.28)}
+#prog{left:0;background:var(--ac);width:0}
+.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.ctl button{font-size:15px}
+#playBtn{background:var(--ac);color:#062522;border-color:var(--ac);font-weight:700}
+.on{border-color:var(--ac)!important;color:var(--ac)}
+.adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--sub)}
+.adj button{min-height:36px;font-size:13px;padding:0 10px}
+</style>
+<div class="stage"><iframe id="frame" allow="autoplay; fullscreen; encrypted-media" title="ニコニコ動画プレイヤー"></iframe><div class="tap" id="tapHint">動画をタップして再生</div></div>
+<div class="now" id="nowTitle">曲を選んでください</div>
+<div class="bar"><i id="chorus"></i><i id="prog"></i></div>
+<div class="meta"><span id="timeText">0:00 / 1番終わり --:--</span><span id="srcText"></span></div>
+<div class="ctl">
+<button id="prevBtn" aria-label="前の曲">前へ</button>
+<button id="playBtn">再生</button>
+<button id="nextBtn" aria-label="次の曲">次へ</button>
+<button id="shufBtn">シャッフル</button>
+</div>
+<div class="adj">この曲の終わり位置:
+<button data-adj="-2">−2秒</button><button data-adj="2">＋2秒</button><button id="hereBtn">今の位置で終わる</button><button id="resetBtn">自動に戻す</button>
+</div>
+
+<style>
+.set{margin:18px 0 6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;font-size:13px;color:var(--sub)}
+.set label{display:flex;flex-direction:column;gap:4px}
+.set input[type=number]{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px;width:100%}
+.set .chk{flex-direction:row;align-items:center;gap:8px}
+.set .chk input{width:20px;height:20px;accent-color:var(--ac)}
+</style>
+<div class="set">
+<label>サビ終わり後の余韻（秒）<input id="tail" type="number" min="0" max="15" step="0.5" value="1.5"></label>
+<label>サビ情報がない曲の再生時間（秒）<input id="fallback" type="number" min="20" max="300" step="5" value="90"></label>
+<label class="chk"><input id="fade" type="checkbox" checked>終わりをフェードアウト</label>
+</div>
+
+<style>
+.list{list-style:none;margin:16px 0 0;padding:0;border-top:1px solid var(--line)}
+.list li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.list li.cur{background:rgba(57,197,187,.1)}
+.list li.cur .t{color:var(--ac);font-weight:700}
+.list li.bad{opacity:.45}
+.list .n{color:var(--sub);font-size:13px;text-align:right}
+.list .t{font-size:15px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.list .e{font-size:12px;color:var(--sub);text-align:right;white-space:nowrap}
+.list .e.man{color:var(--warn)}
+</style>
+<ul class="list" id="list"></ul>
+
+<style>
+details{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 14px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+details p{font-size:13px;color:var(--sub);margin:4px 0 8px}
+textarea{width:100%;min-height:150px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+#msg{font-size:13px;color:var(--ac);min-height:1.5em}
+</style>
+<details id="srcBox">
+<summary>曲リストを変える</summary>
+<p>動画IDかURLを1行に1曲ずつ貼り付けます（sm / so / nm）。行末に「1:35」のように時間を書くと、その曲はそこで終わります。書かない曲はSongleのサビ情報から自動で決めます。</p>
+<textarea id="ids" placeholder="sm36445153&#10;https://www.nicovideo.jp/watch/sm39383441&#10;sm4642670 1:25"></textarea>
+<div class="row"><button id="loadBtn">このリストで再生</button><button id="bundleBtn">マイリスト「ボカロ」に戻す</button><button id="copyBtn">今のリストをコピー</button></div>
+<div id="msg"></div>
+</details>
+</div>
+
+<script>
+{
+const BUNDLE_NAME='マイリスト「ボカロ」';
+// [動画ID, タイトル, 最初のサビ開始ms, 最初のサビ終了ms]（Songle 2026-12-17取得）
+const BUNDLE=[["sm10526601","【GUMI】Holography【オリジナル曲PV付】",57040,96350],["sm25723763","【VOCALOID Original】 Crystalline 【Gumi English】",70320,83520],["sm6828492","【巡音ルカ】Palette【オリジナル】",80840,113160],["sm35671183","アーライピー … GUMI",63110,80880],["sm36445153","天文学 / 初音ミク",44610,79300],["sm39383441","DECO*27 - リズム feat. 初音ミク",36880,68590],["sm4642670","【鏡音レン】サンドスクレイパー -砂漠の特急線-（オリジナル）",63040,83280],["sm30871618","【GUMI】ヘドニストの幸福な食卓【オリジナル曲】",45720,67440],["sm26096131","ジャズ・ダンス・ステップ / 初音ミク",53760,80430],["sm3622567","【初音さん】アイシンクアンシン【オリジナル】",46190,57470],["sm8824425","巡音ルカ「Gravity=Reality」【オリジナル曲】",53250,78690],["sm26591681","【オリジナル】 『明日世界が滅ぶなら』",79220,102200],["sm41949855","フィナーレをあなたに。 / 狐子&知声",62090,128010],["sm22421174","【GUMI】ディストピア・ロックヒーロー【毎秒１兆曲のMV】",57830,76870],["sm23743080","【初音ミク】死にたい十代、殺したい二十代【オリジナル曲】",71690,91690],["sm43410780","レグルス / ゆうゆ feat.鏡音リン",45760,81110],["nm16385183","【鏡音リン】剛毛ハート【オリジナル】",41830,55180],["sm22506850","【初音ミク】White Snow Falling【オリジナル曲】",78610,96210],["sm17957823","【初音ミク】 深層カルマ 【オリジナルPV】",67760,105840],["sm46700544","夏山よつぎ × ど～ぱみん -「世界最後の音楽隊」feat.初音ミク",76380,108440],["sm44565055","さよならギフテッド/初音ミク×ナースロボ＿タイプＴ",53600,77200],["sm7282450","「タワー」 - KEI feat.巡音ルカ",71040,91760],["sm18078228","「君の音が」 - KEI feat.巡音ルカ",58160,83453],["sm13974660","【巡音ルカ、GUMI】大丈夫だ、問題ない。【ガルナ/オワタP】",76040,101950],["sm42578262","OSINT - 歌愛ユキ·結月ゆかり·重音テト",26450,40010],["sm32374213","【初音ミク】「 水彩メリーゴーランド 」【オリジナルMV】",59440,95040],["sm35103873","水彩画P 「アンビグラムな恋心 feat. 初音ミク」",53760,83760],["sm33557234","ビートシンカー ／ DIVELA feat.初音ミク",78620,99660],["sm15679694","【初音ミク】Waltz Of Anomalies【オリジナル曲】",105130,130490],["sm14021485","[初音ミクAppendオリジナル曲] カガリビト",78960,102280],["sm20644278","【リンちゃんfeat.レンくん】ぴんこすてぃっくLuv【オリジナル】",48400,76120],["sm24080543","【初音ミク】 アイロニックメタファー 【オリジナル曲】",52640,74560],["sm38371721","ただ選択があった／重音テト",28490,45200],["sm26507117","【鏡音リン・レン】言ノ葉遊戯【言ノ葉プロジェクト】",33390,59730],["sm40829465","ドーピングダンス　/　miku",60620,90620],["sm45973617","ハーモニー (ft. 原口沙輔, 初音ミク)",59690,80340],["sm39813844","【初音ミク】　ニューダーリン　【オリジナル】",49240,73860],["sm6061713","【初音ミク】 バンバンブー☆ 【オリジナル】修正版",70320,81280],["sm31242588","明朝、猫は静かに嗤ふ / 初音ミク",196470,218190],["sm43609812","メディカドール　/　miku",78930,105260],["sm38662481","「１」／164 feat.巡音ルカ",45740,76150],["sm28158448","追跡！家出少女の実態！",50550,75920],["sm30990537","【初音ミク】バタフライ・グラフィティ【オリジナル】",42070,70350],["sm32504979","「七月十九日は永遠に」 /  GUMI",82610,110190],["sm23925671","【初音ミク】 レイズ 【オリジナル】",83160,100310],["sm43332544","I know 愛脳. - 初音ミク[吉田夜世]",76400,110800],["sm46700619","されど空転 / 重音テトSV - ぬゆり",39220,57180],["sm45305973","消えないファイル / 重音テト",46220,74660],["sm44813793","ファサード・クエスチョン / 初音ミク・重音テト",65120,88400],["sm45324905","まだ知らない君がいる！ - 初音ミク･重音テト",47430,59280],["sm43431860","あちこちデートさん / 駄菓子O型 feat.めろう",76610,98940],["sm33300383","踊る恐竜さん／音街ウナ",39890,65160],["sm34068407","ユーベルコード ／ GUMI",60480,89370],["sm45871877","ドッペルゲンガー / はるまきごはん feat.初音ミク アニメMV",50770,72890],["sm46036084","kz × TAKU INOUE feat.初音ミク「クロスロード」",75760,103080],["sm45959617","ストリーミングダンサー / 梵そよぎ",48640,75440],["sm45964828","アルゴリズムのきまぐれ / ナースロボ_タイプT",29920,49040],["sm46296464","歌姫失格 / 初音ミク",45520,71040],["sm44623086","エム / 可不",51640,77850],["sm45320757","シークエル / szri feat.可不・ゲキヤク・ナースロボ＿タイプT",43520,65720],["sm45324157","地獄行きの列車に乗ってさらば！ / 初音ミク - Aliey:S",45920,67590],["sm46709036","青（ft. 初音ミク）",27360,39280],["sm46091306","告白 / 可不",40560,65150],["sm45968014","ひかりのあつめかた/初音ミク",63440,81520],["sm46699595","ミューテーション / 初音ミク",42570,69770],["sm45317540","データスモッグの最中で / 星尘Infinity",53740,64300],["sm45315882","アタマモミ / はるまきごはん feat.初音ミク & ナースロボ＿タイプT アニメMV",55680,74000],["so45926829","青炎 / せきこみごはん feat. KAITO",73330,98620],["sm44678762","あおばの足音 / 駄菓子O型 feat.めろう",64240,83210],["sm46702664","染色体に魔法 / ひらぎ feat.初音ミク",30240,49440],["sm35659266","【初音ミク】　ヤミツキ　【オリジナル】",73610,91490],["sm7507842","【初音ミク】雨のちSweet*Drops【オリジナル曲】",74680,88890],["sm43583305","花溺れ / 初音ミク, 花奏かのんβ",72650,102660],["sm45877045","稲葉曇『スポットレイト』Vo. 歌愛ユキ",44180,74610],["sm28265600","【雪歌ユフ】身体の分解と再構築、または神話の円環性について/こんにちは谷田さん",56400,74080],["sm42761937","ただ病名が欲しかった/可不・星界・カゼヒキ-kyiku",37600,66310],["sm32537934","【GUMI】「他人事の音がする」　あめのむらくもP",66610,81630]];
+
+const EMBED='https://embed.nicovideo.jp';
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('ichiban:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ichiban:'+k,JSON.stringify(v))}catch(e){}}};
+const fmt=ms=>{if(ms==null||isNaN(ms))return '--:--';const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let tracks=[],order=[],pos=0,pid='',wantPlay=false,playing=false,cur=0,dur=0,advancing=false,playTimer=0;
+let overrides=store.get('overrides',{});      // {id: endMs} 手動で調整した終わり位置
+let shuffle=store.get('shuffle',false);
+const settings=()=>({tail:(+$('tail').value||0)*1000,fallback:(+$('fallback').value||90)*1000,fade:$('fade').checked});
+
+// ---- リスト ----
+function fromBundle(){return BUNDLE.map(([id,title,cs,ce])=>({id,title,cs,ce,man:null,state:'ok'}))}
+function parseIds(text){
+  const out=[],seen=new Set();
+  for(const line of text.split(/\n/)){
+    const m=line.match(/\b((?:sm|so|nm)\d+)\b/);if(!m||seen.has(m[1]))continue;seen.add(m[1]);
+    const rest=line.slice(line.indexOf(m[1])+m[1].length);
+    const t=rest.match(/(\d+):(\d{1,2})(?:\.(\d))?/);
+    out.push({id:m[1],title:m[1],cs:null,ce:null,man:t?((+t[1])*60+(+t[2]))*1000+(t[3]?+t[3]*100:0):null,state:'wait'});
+  }
+  return out;
+}
+function setList(list,name,save){
+  tracks=list;$('listName').textContent=name||'';
+  const known=Object.fromEntries(BUNDLE.map(b=>[b[0],b]));
+  for(const t of tracks){const b=known[t.id];if(b&&t.ce==null){t.title=b[1];t.cs=b[2];t.ce=b[3];t.state='ok'}}
+  makeOrder();pos=0;render();
+  if(save)store.set('list',{name,items:tracks.map(t=>({id:t.id,title:t.title,cs:t.cs,ce:t.ce,man:t.man,state:/bad|loading/.test(t.state)?'wait':t.state}))});
+  fetchMissing();
+}
+function makeOrder(){
+  order=tracks.map((_,i)=>i);
+  if(shuffle)for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+}
+// Songleから最初のサビ区間（とタイトル）を取得
+async function songle(t){
+  const q='?url='+encodeURIComponent('www.nicovideo.jp/watch/'+t.id);
+  if(t.title===t.id)fetch('https://widget.songle.jp/api/v1/song.json'+q).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.title&&t.title===t.id){t.title=j.title;renderRow(t);saveList()}}).catch(()=>{});
+  try{
+    const r=await fetch('https://widget.songle.jp/api/v1/song/chorus.json'+q);
+    if(!r.ok)throw 0;
+    const j=await r.json();
+    const reps=(j.chorusSegments||[]).flatMap(c=>c.repeats||[]).sort((a,b)=>a.start-b.start);
+    if(reps.length){t.cs=reps[0].start;t.ce=reps[0].start+reps[0].duration;t.state='ok'}else t.state='none';
+  }catch(e){t.state='none'}
+}
+async function fetchMissing(){
+  const q=tracks.filter(t=>t.ce==null&&t.state==='wait');
+  const work=async()=>{while(q.length){const t=q.shift();t.state='loading';await songle(t);renderRow(t)}};
+  await Promise.all([work(),work(),work()]);
+  saveList();
+}
+function saveList(){const s=store.get('list',null);if(s)store.set('list',{name:s.name,items:tracks.map(t=>({id:t.id,title:t.title,cs:t.cs,ce:t.ce,man:t.man,state:/bad|loading/.test(t.state)?'wait':t.state}))})}
+
+// 1番の終わり（ms）と、その根拠
+function endOf(t){
+  if(overrides[t.id]!=null)return{ms:overrides[t.id],src:'調整済み',man:true};
+  if(t.man!=null)return{ms:t.man,src:'リストで指定',man:true};
+  const s=settings();
+  if(t.ce!=null)return{ms:t.ce+s.tail,src:'Songleのサビ情報',man:false};
+  if(t.state==='loading'||t.state==='wait')return{ms:null,src:'サビ情報を取得中',man:false};
+  return{ms:s.fallback,src:'サビ情報なし（固定の長さ）',man:true};
+}
+
+// ---- 表示 ----
+function rowHtml(t,i){
+  const e=endOf(t),c=order[pos]===i;
+  return `<li data-i="${i}" class="${c?'cur':''}${t.state==='bad'?' bad':''}"><span class="n">${i+1}</span><span class="t">${esc(t.title)}</span><span class="e${e.man?' man':''}">${t.state==='bad'?'再生不可':fmt(e.ms)}</span></li>`;
+}
+function render(){$('list').innerHTML=tracks.map(rowHtml).join('');$('shufBtn').classList.toggle('on',shuffle);updateNow()}
+function renderRow(t){const i=tracks.indexOf(t),li=$('list').querySelector(`li[data-i="${i}"]`);if(li)li.outerHTML=rowHtml(t,i);if(order[pos]===i)updateNow()}
+function updateNow(){
+  const t=tracks[order[pos]];if(!t)return;
+  const e=endOf(t);
+  $('nowTitle').textContent=t.title;
+  $('srcText').textContent=e.src;
+  $('timeText').textContent=`${fmt(cur)} / 1番終わり ${fmt(e.ms)}`;
+  const span=e.ms||dur||1;
+  $('prog').style.width=Math.min(100,cur/span*100)+'%';
+  if(t.cs!=null&&t.ce!=null&&e.ms){$('chorus').style.left=(t.cs/span*100)+'%';$('chorus').style.width=Math.max(0,Math.min(t.ce,span)-t.cs)/span*100+'%'}else $('chorus').style.width='0';
+  $('playBtn').textContent=playing?'一時停止':'再生';
+}
+
+// ---- プレイヤー ----
+function send(eventName,data){const f=$('frame');if(!f.contentWindow)return;f.contentWindow.postMessage(Object.assign({eventName,playerId:pid,sourceConnectorType:1},data?{data}:{}),EMBED)}
+function load(p,autoplay){
+  pos=(p+order.length)%order.length;const t=tracks[order[pos]];if(!t)return;
+  pid='p'+Date.now();cur=0;dur=0;playing=false;advancing=false;wantPlay=autoplay;
+  $('tapHint').style.display='none';
+  $('frame').src=`${EMBED}/watch/${t.id}?jsapi=1&playerId=${pid}`;
+  $('list').querySelectorAll('li.cur').forEach(li=>li.classList.remove('cur'));
+  const li=$('list').querySelector(`li[data-i="${order[pos]}"]`);if(li){li.classList.add('cur');li.scrollIntoView({block:'nearest'})}
+  store.set('pos',{id:t.id});
+  updateNow();
+}
+function next(){load(pos+1,true)}
+function prev(){load(cur>3000?pos:pos-1,true)}
+function startPlay(){
+  send('volumeChange',{volume:store.get('vol',1)});
+  send('play');
+  clearTimeout(playTimer);
+  // iPhoneでは自動再生が止められることがある：数秒たっても始まらなければタップを案内
+  playTimer=setTimeout(()=>{if(!playing)$('tapHint').style.display='block'},3500);
+}
+addEventListener('message',ev=>{
+  if(ev.origin!==EMBED||!ev.data||ev.data.playerId!==pid)return;
+  const {eventName,data={}}=ev.data,t=tracks[order[pos]];
+  if(eventName==='loadComplete'){
+    const v=data.videoInfo||{};
+    if(v.title&&t.title!==v.title){t.title=v.title;renderRow(t);saveList()}
+    if(wantPlay)startPlay();
+  }else if(eventName==='playerStatusChange'){
+    playing=data.playerStatus===2;
+    if(playing){$('tapHint').style.display='none';send('volumeChange',{volume:store.get('vol',1)})}
+    if(data.playerStatus===4&&!advancing){advancing=true;next()}
+    updateNow();
+  }else if(eventName==='playerMetadataChange'){
+    cur=data.currentTime||0;dur=data.duration||dur;
+    const e=endOf(t);
+    if(e.ms&&!advancing){
+      const left=e.ms-cur;
+      if(settings().fade&&left<1500&&left>0)send('volumeChange',{volume:store.get('vol',1)*Math.max(0,left/1500)});
+      if(cur>=e.ms){advancing=true;next()}
+    }
+    updateNow();
+  }else if(eventName==='error'){
+    t.state='bad';renderRow(t);
+    if(!advancing){advancing=true;setTimeout(next,1200)}
+  }
+});
+
+// ---- 操作 ----
+$('playBtn').onclick=()=>{
+  if(!$('frame').src){load(pos,true);return}
+  if(playing){send('pause');wantPlay=false}else{wantPlay=true;startPlay()}
+};
+$('nextBtn').onclick=next;
+$('prevBtn').onclick=prev;
+$('shufBtn').onclick=()=>{const id=tracks[order[pos]]?.id;shuffle=!shuffle;store.set('shuffle',shuffle);makeOrder();if(id){const i=tracks.findIndex(t=>t.id===id);pos=Math.max(0,order.indexOf(i))}render()};
+$('list').onclick=ev=>{const li=ev.target.closest('li');if(li)load(order.indexOf(+li.dataset.i),true)};
+const setOverride=ms=>{const t=tracks[order[pos]];if(!t)return;if(ms==null)delete overrides[t.id];else overrides[t.id]=Math.max(5000,Math.round(ms));store.set('overrides',overrides);renderRow(t)};
+document.querySelectorAll('[data-adj]').forEach(b=>b.onclick=()=>{const t=tracks[order[pos]];const e=endOf(t);setOverride((e.ms||settings().fallback)+(+b.dataset.adj)*1000)});
+$('hereBtn').onclick=()=>{if(cur>0)setOverride(cur)};
+$('resetBtn').onclick=()=>setOverride(null);
+for(const id of['tail','fallback','fade'])$(id).addEventListener('change',()=>{store.set('settings',settings());render()});
+$('loadBtn').onclick=()=>{
+  const list=parseIds($('ids').value);
+  if(!list.length){$('msg').textContent='動画IDが見つかりませんでした';return}
+  setList(list,'貼り付けたリスト（'+list.length+'曲）',true);
+  $('msg').textContent=list.length+'曲を読み込みました。サビ情報を取得しています…';
+  load(0,true);
+};
+$('bundleBtn').onclick=()=>{store.set('list',null);setList(fromBundle(),BUNDLE_NAME,false);$('msg').textContent='マイリストに戻しました'};
+$('copyBtn').onclick=async()=>{
+  const txt=tracks.map(t=>{const o=overrides[t.id]??t.man;return t.id+(o!=null?' '+fmt(o):'')}).join('\n');
+  try{await navigator.clipboard.writeText(txt);$('msg').textContent='コピーしました'}catch(e){$('ids').value=txt;$('msg').textContent='下の欄に書き出しました'}
+};
+
+// ---- 起動 ----
+const s0=store.get('settings',null);
+if(s0){$('tail').value=s0.tail/1000;$('fallback').value=s0.fallback/1000;$('fade').checked=s0.fade}
+const saved=store.get('list',null);
+if(saved&&saved.items&&saved.items.length)setList(saved.items,saved.name,false);else setList(fromBundle(),BUNDLE_NAME,false);
+const last=store.get('pos',null);
+if(last){const i=tracks.findIndex(t=>t.id===last.id);if(i>=0)pos=Math.max(0,order.indexOf(i))}
+load(pos,false);
+}
+</script>
+</body>
+</html>
