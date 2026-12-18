@@ -173,12 +173,12 @@ struct TrackList: View {
                                 .frame(width: 28, alignment: .trailing)
                             Text(t.title)
                                 .font(.subheadline.weight(isCurrent ? .bold : .regular))
-                                .foregroundStyle(isCurrent ? Color.accentColor : (t.unplayable ? .secondary : .primary))
+                                .foregroundStyle(isCurrent ? Color.accentColor : (t.unplayable ? Color.secondary : Color.primary))
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(t.unplayable ? "再生不可" : TextParsing.time(end.seconds))
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(end.isManual ? .orange : .secondary)
+                                .foregroundStyle(end.isManual ? Color.orange : Color.secondary)
                         }
                     }
                     .id(pos)
